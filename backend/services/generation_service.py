@@ -1,4 +1,3 @@
-
 import logging
 from pathlib import Path
 
@@ -16,6 +15,24 @@ OUTPUT_DIR = (
     / "storage"
     / "generated"
 )
+
+
+def get_public_error_message(error: Exception) -> str:
+    error_text = str(error).lower()
+
+    if "text to 3d is disable" in error_text or "enable it by" in error_text:
+        return (
+            "The 3D generation provider is currently unavailable. "
+            "Please try again later."
+        )
+
+    if "timeout" in error_text or "timed out" in error_text:
+        return (
+            "The 3D generation provider timed out. "
+            "Please try again."
+        )
+
+    return "3D generation failed. Please try again later."
 
 
 def run_generation(job_id: str, generator=None):
@@ -41,6 +58,11 @@ def run_generation(job_id: str, generator=None):
 
         logger.info("Generation completed: %s", job_id)
 
-    except Exception:
+    except Exception as exc:
         logger.exception("Generation failed: %s", job_id)
-        update_job_status(job_id, JobStatus.failed)
+
+        update_job_status(
+            job_id,
+            JobStatus.failed,
+            error_message=get_public_error_message(exc)
+        )

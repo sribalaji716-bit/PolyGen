@@ -1,4 +1,3 @@
-
 from uuid import uuid4
 
 from backend.schemas.job import GenerationJob, JobStatus
@@ -17,13 +16,15 @@ def create_job(prompt: str) -> GenerationJob:
     try:
         connection.execute(
             """
-            INSERT INTO generation_jobs (job_id, prompt, status, asset_path)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO generation_jobs
+            (job_id, prompt, status, asset_path, error_message)
+            VALUES (?, ?, ?, ?, ?)
             """,
             (
                 job.job_id,
                 job.prompt,
                 job.status.value,
+                None,
                 None
             )
         )
@@ -42,7 +43,7 @@ def get_job(job_id: str):
     try:
         row = connection.execute(
             """
-            SELECT job_id, prompt, status, asset_path
+            SELECT job_id, prompt, status, asset_path, error_message
             FROM generation_jobs
             WHERE job_id = ?
             """,
@@ -59,7 +60,8 @@ def get_job(job_id: str):
         job_id=row["job_id"],
         prompt=row["prompt"],
         status=JobStatus(row["status"]),
-        asset_path=row["asset_path"]
+        asset_path=row["asset_path"],
+        error_message=row["error_message"]
     )
 
 
@@ -69,7 +71,7 @@ def list_jobs(limit: int = 10, offset: int = 0):
     try:
         rows = connection.execute(
             """
-            SELECT job_id, prompt, status, asset_path
+            SELECT job_id, prompt, status, asset_path, error_message
             FROM generation_jobs
             ORDER BY rowid DESC
             LIMIT ? OFFSET ?
@@ -85,7 +87,8 @@ def list_jobs(limit: int = 10, offset: int = 0):
             job_id=row["job_id"],
             prompt=row["prompt"],
             status=JobStatus(row["status"]),
-            asset_path=row["asset_path"]
+            asset_path=row["asset_path"],
+            error_message=row["error_message"]
         )
         for row in rows
     ]
@@ -94,7 +97,8 @@ def list_jobs(limit: int = 10, offset: int = 0):
 def update_job_status(
     job_id: str,
     status: JobStatus,
-    asset_path: str | None = None
+    asset_path: str | None = None,
+    error_message: str | None = None
 ):
     connection = get_connection()
 
@@ -102,10 +106,10 @@ def update_job_status(
         cursor = connection.execute(
             """
             UPDATE generation_jobs
-            SET status = ?, asset_path = ?
+            SET status = ?, asset_path = ?, error_message = ?
             WHERE job_id = ?
             """,
-            (status.value, asset_path, job_id)
+            (status.value, asset_path, error_message, job_id)
         )
 
         connection.commit()

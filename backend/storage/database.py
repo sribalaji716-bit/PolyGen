@@ -1,13 +1,14 @@
-
 import sqlite3
 from pathlib import Path
 
 DATABASE_PATH = Path(__file__).parent / "polygen.db"
 
+
 def get_connection():
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
     return connection
+
 
 def initialize_database():
     connection = get_connection()
@@ -19,7 +20,8 @@ def initialize_database():
                 job_id TEXT PRIMARY KEY,
                 prompt TEXT NOT NULL,
                 status TEXT NOT NULL,
-                asset_path TEXT
+                asset_path TEXT,
+                error_message TEXT
             )
             """
         )
@@ -33,6 +35,11 @@ def initialize_database():
         if "asset_path" not in column_names:
             connection.execute(
                 "ALTER TABLE generation_jobs ADD COLUMN asset_path TEXT"
+            )
+
+        if "error_message" not in column_names:
+            connection.execute(
+                "ALTER TABLE generation_jobs ADD COLUMN error_message TEXT"
             )
 
         connection.commit()
