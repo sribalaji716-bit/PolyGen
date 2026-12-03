@@ -63,7 +63,7 @@ export default function Home() {
           setModelUrl(getModelDownloadUrl(updatedJob.job_id));
           setLoading(false);
         } else if (updatedJob.status === "failed") {
-          setError("3D generation failed. Please try another prompt.");
+          setError(updatedJob.error_message || "3D generation failed. Please try again later.");
           setLoading(false);
         }
       } catch (err) {
@@ -322,3 +322,4 @@ export default function Home() {
     </main>
   );
 }
+

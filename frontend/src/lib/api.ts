@@ -1,4 +1,3 @@
-
 const API_BASE_URL = "http://127.0.0.1:8000";
 
 export interface GenerationJob {
@@ -6,6 +5,7 @@ export interface GenerationJob {
   prompt: string;
   status: "pending" | "processing" | "completed" | "failed";
   asset_path: string | null;
+  error_message: string | null;
 }
 
 export async function checkBackendHealth() {
