@@ -7,3 +7,6 @@ node_modules/
 .pytest_cache/
 *.db
 artifacts/
+# Local test assets and backups
+assets/
+*.backup
