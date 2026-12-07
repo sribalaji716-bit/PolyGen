@@ -19,6 +19,12 @@ def disable_real_generation(monkeypatch):
         lambda job_id: None
     )
 
+    monkeypatch.setattr(
+        prompt_api,
+        "run_image_generation",
+        lambda job_id: None
+    )
+
 
 def test_home():
     response = client.get("/")
@@ -236,3 +242,149 @@ def test_download_missing_glb(monkeypatch, tmp_path):
     )
 
     assert response.status_code == 404
+
+
+# IMAGE-TO-3D API TESTS
+
+
+def test_valid_png_upload(monkeypatch, tmp_path):
+    upload_dir = tmp_path / "uploads"
+
+    monkeypatch.setattr(
+        prompt_api,
+        "UPLOAD_DIR",
+        upload_dir
+    )
+
+    png_data = b"\x89PNG\r\n\x1a\n" + b"fake-png-data"
+
+    response = client.post(
+        "/api/prompt/generate/image",
+        files={
+            "file": (
+                "dragon.png",
+                png_data,
+                "image/png"
+            )
+        }
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["status"] == "pending"
+    assert data["generation_type"] == "image"
+    assert data["prompt"] == "Image-to-3D upload"
+    assert data["image_path"].endswith(".png")
+    assert upload_dir.exists()
+
+
+def test_valid_jpeg_upload(monkeypatch, tmp_path):
+    upload_dir = tmp_path / "uploads"
+
+    monkeypatch.setattr(
+        prompt_api,
+        "UPLOAD_DIR",
+        upload_dir
+    )
+
+    jpeg_data = b"\xff\xd8\xff" + b"fake-jpeg-data"
+
+    response = client.post(
+        "/api/prompt/generate/image",
+        files={
+            "file": (
+                "car.jpg",
+                jpeg_data,
+                "image/jpeg"
+            )
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["generation_type"] == "image"
+    assert response.json()["image_path"].endswith(".jpg")
+
+
+def test_empty_image_upload():
+    response = client.post(
+        "/api/prompt/generate/image",
+        files={
+            "file": (
+                "empty.png",
+                b"",
+                "image/png"
+            )
+        }
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Uploaded image is empty."
+
+
+def test_invalid_image_signature():
+    response = client.post(
+        "/api/prompt/generate/image",
+        files={
+            "file": (
+                "fake.png",
+                b"this-is-not-an-image",
+                "image/png"
+            )
+        }
+    )
+
+    assert response.status_code == 400
+
+
+def test_image_content_type_mismatch():
+    png_data = b"\x89PNG\r\n\x1a\n" + b"fake-png-data"
+
+    response = client.post(
+        "/api/prompt/generate/image",
+        files={
+            "file": (
+                "dragon.png",
+                png_data,
+                "image/jpeg"
+            )
+        }
+    )
+
+    assert response.status_code == 400
+
+
+def test_unsupported_image_format():
+    response = client.post(
+        "/api/prompt/generate/image",
+        files={
+            "file": (
+                "model.gif",
+                b"GIF89a",
+                "image/gif"
+            )
+        }
+    )
+
+    assert response.status_code == 400
+
+
+def test_image_upload_size_limit():
+    oversized_data = (
+        b"\x89PNG\r\n\x1a\n"
+        + b"x" * (prompt_api.MAX_IMAGE_SIZE + 1)
+    )
+
+    response = client.post(
+        "/api/prompt/generate/image",
+        files={
+            "file": (
+                "large.png",
+                oversized_data,
+                "image/png"
+            )
+        }
+    )
+
+    assert response.status_code == 413

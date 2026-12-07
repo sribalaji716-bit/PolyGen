@@ -1,7 +1,9 @@
+
 import logging
 from pathlib import Path
 
 from backend.generation.huggingface_generator import HuggingFaceGenerator
+from backend.generation.image_to_3d_generator import ImageTo3DGenerator
 from backend.schemas.job import JobStatus
 from backend.services.job_service import (
     get_job,
@@ -56,10 +58,55 @@ def run_generation(job_id: str, generator=None):
             Path(asset_path).as_posix()
         )
 
-        logger.info("Generation completed: %s", job_id)
+        logger.info("Text generation completed: %s", job_id)
 
     except Exception as exc:
-        logger.exception("Generation failed: %s", job_id)
+        logger.exception("Text generation failed: %s", job_id)
+
+        update_job_status(
+            job_id,
+            JobStatus.failed,
+            error_message=get_public_error_message(exc)
+        )
+
+
+def run_image_generation(job_id: str, generator=None):
+    job = get_job(job_id)
+
+    if job is None:
+        logger.error("Image generation job not found: %s", job_id)
+        return
+
+    if not job.image_path:
+        logger.error("Image path missing for job: %s", job_id)
+        update_job_status(
+            job_id,
+            JobStatus.failed,
+            error_message="Uploaded image not found."
+        )
+        return
+
+    try:
+        update_job_status(job_id, JobStatus.processing)
+
+        if generator is None:
+            generator = ImageTo3DGenerator()
+
+        asset_path = generator.generate(
+            Path(job.image_path),
+            OUTPUT_DIR
+        )
+
+        update_job_status(
+            job_id,
+            JobStatus.completed,
+            Path(asset_path).as_posix()
+        )
+
+        logger.info("Image generation completed: %s", job_id)
+
+    except Exception as exc:
+        logger.exception("Image generation failed: %s", job_id)
 
         update_job_status(
             job_id,

@@ -1,3 +1,4 @@
+
 const API_BASE_URL = "http://127.0.0.1:8000";
 
 export interface GenerationJob {
@@ -6,6 +7,8 @@ export interface GenerationJob {
   status: "pending" | "processing" | "completed" | "failed";
   asset_path: string | null;
   error_message: string | null;
+  generation_type: "text" | "image";
+  image_path: string | null;
 }
 
 export async function checkBackendHealth() {
@@ -36,6 +39,30 @@ export async function createGenerationJob(
     const errorData = await response.json().catch(() => null);
     throw new Error(
       errorData?.detail || "Failed to start 3D generation"
+    );
+  }
+
+  return response.json();
+}
+
+export async function createImageGenerationJob(
+  image: File
+): Promise<GenerationJob> {
+  const formData = new FormData();
+  formData.append("file", image);
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/prompt/generate/image`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new Error(
+      errorData?.detail || "Failed to start image-to-3D generation"
     );
   }
 

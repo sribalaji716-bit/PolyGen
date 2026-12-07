@@ -1,3 +1,4 @@
+
 from pydantic import BaseModel
 from enum import Enum
 
@@ -15,6 +16,8 @@ class GenerationJob(BaseModel):
     status: JobStatus = JobStatus.pending
     asset_path: str | None = None
     error_message: str | None = None
+    generation_type: str = "text"
+    image_path: str | None = None
 
 
 class JobStatusUpdate(BaseModel):

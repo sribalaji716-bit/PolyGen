@@ -1,14 +1,22 @@
+
 from uuid import uuid4
 
 from backend.schemas.job import GenerationJob, JobStatus
 from backend.storage.database import get_connection
 
 
-def create_job(prompt: str) -> GenerationJob:
+def create_job(
+    prompt: str,
+    generation_type: str = "text",
+    image_path: str | None = None
+) -> GenerationJob:
+
     job = GenerationJob(
         job_id=str(uuid4()),
         prompt=prompt,
-        status=JobStatus.pending
+        status=JobStatus.pending,
+        generation_type=generation_type,
+        image_path=image_path
     )
 
     connection = get_connection()
@@ -17,15 +25,25 @@ def create_job(prompt: str) -> GenerationJob:
         connection.execute(
             """
             INSERT INTO generation_jobs
-            (job_id, prompt, status, asset_path, error_message)
-            VALUES (?, ?, ?, ?, ?)
+            (
+                job_id,
+                prompt,
+                status,
+                asset_path,
+                error_message,
+                generation_type,
+                image_path
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 job.job_id,
                 job.prompt,
                 job.status.value,
                 None,
-                None
+                None,
+                job.generation_type,
+                job.image_path
             )
         )
 
@@ -43,7 +61,14 @@ def get_job(job_id: str):
     try:
         row = connection.execute(
             """
-            SELECT job_id, prompt, status, asset_path, error_message
+            SELECT
+                job_id,
+                prompt,
+                status,
+                asset_path,
+                error_message,
+                generation_type,
+                image_path
             FROM generation_jobs
             WHERE job_id = ?
             """,
@@ -61,7 +86,9 @@ def get_job(job_id: str):
         prompt=row["prompt"],
         status=JobStatus(row["status"]),
         asset_path=row["asset_path"],
-        error_message=row["error_message"]
+        error_message=row["error_message"],
+        generation_type=row["generation_type"],
+        image_path=row["image_path"]
     )
 
 
@@ -71,7 +98,14 @@ def list_jobs(limit: int = 10, offset: int = 0):
     try:
         rows = connection.execute(
             """
-            SELECT job_id, prompt, status, asset_path, error_message
+            SELECT
+                job_id,
+                prompt,
+                status,
+                asset_path,
+                error_message,
+                generation_type,
+                image_path
             FROM generation_jobs
             ORDER BY rowid DESC
             LIMIT ? OFFSET ?
@@ -88,7 +122,9 @@ def list_jobs(limit: int = 10, offset: int = 0):
             prompt=row["prompt"],
             status=JobStatus(row["status"]),
             asset_path=row["asset_path"],
-            error_message=row["error_message"]
+            error_message=row["error_message"],
+            generation_type=row["generation_type"],
+            image_path=row["image_path"]
         )
         for row in rows
     ]

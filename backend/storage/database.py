@@ -1,3 +1,4 @@
+
 import sqlite3
 from pathlib import Path
 
@@ -21,7 +22,9 @@ def initialize_database():
                 prompt TEXT NOT NULL,
                 status TEXT NOT NULL,
                 asset_path TEXT,
-                error_message TEXT
+                error_message TEXT,
+                generation_type TEXT NOT NULL DEFAULT 'text',
+                image_path TEXT
             )
             """
         )
@@ -32,15 +35,19 @@ def initialize_database():
 
         column_names = [column["name"] for column in columns]
 
-        if "asset_path" not in column_names:
-            connection.execute(
-                "ALTER TABLE generation_jobs ADD COLUMN asset_path TEXT"
-            )
+        migrations = {
+            "asset_path": "TEXT",
+            "error_message": "TEXT",
+            "generation_type": "TEXT NOT NULL DEFAULT 'text'",
+            "image_path": "TEXT",
+        }
 
-        if "error_message" not in column_names:
-            connection.execute(
-                "ALTER TABLE generation_jobs ADD COLUMN error_message TEXT"
-            )
+        for column_name, column_type in migrations.items():
+            if column_name not in column_names:
+                connection.execute(
+                    f"ALTER TABLE generation_jobs "
+                    f"ADD COLUMN {column_name} {column_type}"
+                )
 
         connection.commit()
 
