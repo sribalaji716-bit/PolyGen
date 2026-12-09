@@ -1,10 +1,16 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+} from "react";
 import dynamic from "next/dynamic";
 import {
   createGenerationJob,
+  createImageGenerationJob,
   getGenerationStatus,
   getModelDownloadUrl,
   GenerationJob,
@@ -22,15 +28,93 @@ const ModelViewer = dynamic(
   }
 );
 
+type GenerationMode = "text" | "image";
+
 export default function Home() {
+  const [mode, setMode] = useState<GenerationMode>("text");
   const [prompt, setPrompt] = useState("");
+  const [selectedImage, setSelectedImage] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
   const [job, setJob] = useState<GenerationJob | null>(null);
   const [modelUrl, setModelUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!selectedImage) {
+      setPreviewUrl(null);
+      return;
+    }
+
+    const url = URL.createObjectURL(selectedImage);
+    setPreviewUrl(url);
+
+    return () => URL.revokeObjectURL(url);
+  }, [selectedImage]);
+
+  function resetGeneration() {
+    setJob(null);
+    setModelUrl(null);
+    setError("");
+    setLoading(false);
+  }
+
+  function handleModeChange(nextMode: GenerationMode) {
+    if (loading) return;
+
+    setMode(nextMode);
+    setPrompt("");
+    setSelectedImage(null);
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+
+    resetGeneration();
+  }
+
+  function handleImageChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+
+    if (!file) return;
+
+    setError("");
+    resetGeneration();
+
+    const validTypes = ["image/png", "image/jpeg"];
+
+    if (!validTypes.includes(file.type)) {
+      setSelectedImage(null);
+      e.target.value = "";
+      setError("Please upload a PNG or JPG image.");
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setSelectedImage(null);
+      e.target.value = "";
+      setError("Image size must be 10 MB or less.");
+      return;
+    }
+
+    setSelectedImage(file);
+  }
+
   async function handleGenerate() {
-    if (!prompt.trim() || loading) return;
+    if (loading) return;
+
+    if (mode === "text" && prompt.trim().length < 5) {
+      setError("Please enter at least 5 characters.");
+      return;
+    }
+
+    if (mode === "image" && !selectedImage) {
+      setError("Please upload an image first.");
+      return;
+    }
 
     setLoading(true);
     setError("");
@@ -38,13 +122,17 @@ export default function Home() {
     setJob(null);
 
     try {
-      const newJob = await createGenerationJob(prompt.trim());
+      const newJob =
+        mode === "text"
+          ? await createGenerationJob(prompt.trim())
+          : await createImageGenerationJob(selectedImage!);
+
       setJob(newJob);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Unable to start generation"
+          : "Unable to start generation."
       );
       setLoading(false);
     }
@@ -52,25 +140,32 @@ export default function Home() {
 
   useEffect(() => {
     if (!job?.job_id) return;
-    if (job.status !== "pending" && job.status !== "processing") return;
+
+    if (job.status !== "pending" && job.status !== "processing") {
+      return;
+    }
 
     const timer = setTimeout(async () => {
       try {
         const updatedJob = await getGenerationStatus(job.job_id);
+
         setJob(updatedJob);
 
         if (updatedJob.status === "completed") {
           setModelUrl(getModelDownloadUrl(updatedJob.job_id));
           setLoading(false);
         } else if (updatedJob.status === "failed") {
-          setError(updatedJob.error_message || "3D generation failed. Please try again later.");
+          setError(
+            updatedJob.error_message ||
+              "3D generation failed. Please try again later."
+          );
           setLoading(false);
         }
       } catch (err) {
         setError(
           err instanceof Error
             ? err.message
-            : "Unable to check generation status"
+            : "Unable to check generation status."
         );
         setLoading(false);
       }
@@ -127,7 +222,7 @@ export default function Home() {
           <div className="mt-auto rounded-xl border border-white/10 bg-white/[0.03] p-4">
             <p className="text-sm font-semibold">PolyGen Engine</p>
             <p className="mt-2 text-xs text-gray-500">
-              Text-to-3D generation
+              Text-to-3D and Image-to-3D generation
             </p>
             <div className="mt-3 flex items-center gap-2 text-xs text-emerald-400">
               <span className="h-2 w-2 rounded-full bg-emerald-400" />
@@ -163,57 +258,180 @@ export default function Home() {
             {/* Page Heading */}
             <div className="mb-8">
               <p className="mb-2 text-sm font-medium text-violet-400">
-                GENERATIVE AI · TEXT TO 3D
+                GENERATIVE AI · TEXT TO 3D · IMAGE TO 3D
               </p>
               <h1 className="text-3xl font-bold tracking-tight md:text-4xl">
                 Bring your ideas to{" "}
                 <span className="text-violet-400">life.</span>
               </h1>
               <p className="mt-3 text-sm text-gray-400">
-                Describe an object and generate an interactive 3D model.
+                Generate interactive 3D models from text prompts or images.
               </p>
             </div>
 
-            {/* Prompt Section */}
+            {/* Generation Workspace */}
             <div className="mb-8 rounded-2xl border border-white/10 bg-[#111827] p-5 md:p-7">
+
+              <div className="mb-6">
+                <h2 className="mb-4 font-semibold">
+                  Choose Generation Mode
+                </h2>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    onClick={() => handleModeChange("text")}
+                    disabled={loading}
+                    className={`rounded-xl border p-4 text-left transition ${
+                      mode === "text"
+                        ? "border-violet-500 bg-violet-600/15 text-violet-300"
+                        : "border-white/10 bg-[#090d18] text-gray-400 hover:bg-white/5"
+                    }`}
+                  >
+                    <span className="block text-lg">✦</span>
+                    <span className="mt-2 block text-sm font-semibold">
+                      Text-to-3D
+                    </span>
+                    <span className="mt-1 block text-xs text-gray-500">
+                      Generate using a description
+                    </span>
+                  </button>
+
+                  <button
+                    onClick={() => handleModeChange("image")}
+                    disabled={loading}
+                    className={`rounded-xl border p-4 text-left transition ${
+                      mode === "image"
+                        ? "border-violet-500 bg-violet-600/15 text-violet-300"
+                        : "border-white/10 bg-[#090d18] text-gray-400 hover:bg-white/5"
+                    }`}
+                  >
+                    <span className="block text-lg">▧</span>
+                    <span className="mt-2 block text-sm font-semibold">
+                      Image-to-3D
+                    </span>
+                    <span className="mt-1 block text-xs text-gray-500">
+                      Generate using an uploaded image
+                    </span>
+                  </button>
+                </div>
+              </div>
+
               <div className="mb-5 flex items-center justify-between">
                 <h2 className="font-semibold">Create a 3D Model</h2>
-                <span className="text-xs text-gray-500">TEXT PROMPT</span>
+                <span className="text-xs text-violet-400">
+                  {mode === "text" ? "TEXT PROMPT" : "IMAGE UPLOAD"}
+                </span>
               </div>
 
-              <textarea
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Describe your 3D model... Example: A futuristic red sports car with aerodynamic body, detailed wheels and metallic finish."
-                maxLength={1000}
-                rows={4}
-                className="w-full resize-none rounded-xl border border-white/10 bg-[#090d18] p-4 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-violet-500"
-              />
+              {mode === "text" ? (
+                <>
+                  <textarea
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="Describe your 3D model... Example: A futuristic red sports car with aerodynamic body, detailed wheels and metallic finish."
+                    maxLength={500}
+                    rows={4}
+                    disabled={loading}
+                    className="w-full resize-none rounded-xl border border-white/10 bg-[#090d18] p-4 text-sm text-white outline-none transition placeholder:text-gray-600 focus:border-violet-500"
+                  />
 
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-xs text-gray-500">
-                  Be descriptive for better 3D results.
-                </p>
-                <p className="text-xs text-gray-500">
-                  {prompt.length}/1000
-                </p>
-              </div>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-gray-500">
+                      Be descriptive for better 3D results.
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      {prompt.length}/500
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <div>
+                  <label className="mb-3 block text-sm text-gray-300">
+                    Upload an image of the object
+                  </label>
+
+                  <div className="rounded-xl border border-dashed border-white/20 bg-[#090d18] p-5">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg"
+                      onChange={handleImageChange}
+                      disabled={loading}
+                      className="block w-full text-sm text-gray-400 file:mr-4 file:rounded-lg file:border-0 file:bg-violet-600 file:px-4 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-violet-500"
+                    />
+
+                    <p className="mt-3 text-xs text-gray-500">
+                      Supported formats: PNG, JPG · Maximum size: 10 MB
+                    </p>
+                  </div>
+
+                  {previewUrl && selectedImage && (
+                    <div className="mt-5 rounded-xl border border-white/10 bg-[#090d18] p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <p className="text-sm font-medium text-gray-300">
+                          Image Preview
+                        </p>
+                        <button
+                          onClick={() => {
+                            setSelectedImage(null);
+                            if (fileInputRef.current) {
+                              fileInputRef.current.value = "";
+                            }
+                            resetGeneration();
+                          }}
+                          disabled={loading}
+                          className="text-xs text-red-400 hover:text-red-300"
+                        >
+                          Remove image
+                        </button>
+                      </div>
+
+                      <img
+                        src={previewUrl}
+                        alt="Selected image preview"
+                        className="max-h-64 max-w-full rounded-lg object-contain"
+                      />
+
+                      <p className="mt-3 break-all text-xs text-gray-500">
+                        {selectedImage.name} ·{" "}
+                        {(selectedImage.size / (1024 * 1024)).toFixed(2)} MB
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <button
                   onClick={handleGenerate}
-                  disabled={!prompt.trim() || loading}
+                  disabled={
+                    loading ||
+                    (mode === "text" && prompt.trim().length < 5) ||
+                    (mode === "image" && !selectedImage)
+                  }
                   className="rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-violet-500 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {loading ? "Generating..." : "✦ Generate 3D Asset"}
+                  {loading
+                    ? "Generating..."
+                    : mode === "text"
+                    ? "✦ Generate 3D Asset"
+                    : "✦ Generate 3D from Image"}
                 </button>
 
                 <button
                   onClick={() => {
                     setPrompt("");
+                    setSelectedImage(null);
                     setError("");
+
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = "";
+                    }
+
+                    resetGeneration();
                   }}
-                  className="rounded-xl border border-white/10 px-5 py-3 text-sm text-gray-400 transition hover:bg-white/5"
+                  disabled={loading}
+                  className="rounded-xl border border-white/10 px-5 py-3 text-sm text-gray-400 transition hover:bg-white/5 disabled:opacity-40"
                 >
                   Clear
                 </button>
@@ -256,17 +474,28 @@ export default function Home() {
                     <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-3xl border border-violet-500/20 bg-violet-500/10 text-5xl">
                       ◈
                     </div>
+
                     <h3 className="font-medium text-gray-300">
                       {loading
                         ? "Creating your 3D model..."
                         : "Your 3D canvas is ready"}
                     </h3>
+
                     <p className="mt-2 max-w-sm text-xs leading-6 text-gray-500">
                       {loading
-                        ? "The generation engine is processing your prompt."
-                        : "Submit a prompt to generate and preview your 3D model here."}
+                        ? "The generation engine is processing your request."
+                        : "Submit a prompt or upload an image to generate and preview your 3D model here."}
                     </p>
                   </div>
+                )}
+
+                {modelUrl && (
+                  <a
+                    href={modelUrl}
+                    className="mt-4 inline-block rounded-lg border border-white/10 px-4 py-2 text-xs text-violet-300 transition hover:bg-white/5"
+                  >
+                    Download GLB Asset ↓
+                  </a>
                 )}
               </div>
 
@@ -277,7 +506,12 @@ export default function Home() {
                 <div className="mt-5 rounded-xl border border-white/10 bg-[#090d18] p-4">
                   <p className="text-xs text-gray-500">CURRENT STATUS</p>
                   <div className="mt-3 flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${statusColor.replace("text-", "bg-")}`} />
+                    <span
+                      className={`h-2 w-2 rounded-full ${statusColor.replace(
+                        "text-",
+                        "bg-"
+                      )}`}
+                    />
                     <span className={`text-sm ${statusColor}`}>
                       {statusText}
                     </span>
@@ -287,7 +521,13 @@ export default function Home() {
                 <div className="mt-6 space-y-4">
                   <div>
                     <p className="text-xs text-gray-500">Generation Type</p>
-                    <p className="mt-1 text-sm">Text to 3D</p>
+                    <p className="mt-1 text-sm">
+                      {job?.generation_type === "image"
+                        ? "Image-to-3D"
+                        : mode === "image"
+                        ? "Image-to-3D"
+                        : "Text-to-3D"}
+                    </p>
                   </div>
 
                   <div>
@@ -305,7 +545,9 @@ export default function Home() {
                   <div>
                     <p className="text-xs text-gray-500">Recent Asset</p>
                     <p className="mt-1 text-sm text-gray-400">
-                      {modelUrl ? "3D model generated" : "No asset available"}
+                      {modelUrl
+                        ? "3D model generated"
+                        : "No asset available"}
                     </p>
                   </div>
                 </div>
@@ -313,7 +555,7 @@ export default function Home() {
             </div>
 
             <footer className="mt-10 border-t border-white/10 pt-5 text-center text-xs text-gray-600">
-              PolyGen · Generative Text-to-3D Asset Pipeline
+              PolyGen · Generative Text-to-3D and Image-to-3D Asset Pipeline
             </footer>
 
           </div>
@@ -322,4 +564,3 @@ export default function Home() {
     </main>
   );
 }
-
