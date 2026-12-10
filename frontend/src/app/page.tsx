@@ -445,7 +445,7 @@ export default function Home() {
 
               {loading && (
                 <p className="mt-4 text-xs text-violet-300">
-                  Your 3D asset is being generated. Please wait...
+                  Your 3D asset is being generated. The AI engine is processing your request...
                 </p>
               )}
             </div>
@@ -564,3 +564,4 @@ export default function Home() {
     </main>
   );
 }
+
