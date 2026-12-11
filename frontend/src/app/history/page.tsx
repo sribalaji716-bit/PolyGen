@@ -2,13 +2,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+
+const ModelViewer = dynamic(
+  () => import("@/components/ModelViewer"),
+  { ssr: false }
+);
 
 interface GenerationJob {
   job_id: string;
   prompt: string;
   status: "pending" | "processing" | "completed" | "failed";
   asset_path: string | null;
+  error_message: string | null;
   generation_type: "text" | "image";
+  image_path: string | null;
 }
 
 const API_URL = "http://127.0.0.1:8000";
@@ -19,6 +27,9 @@ export default function HistoryPage() {
   const [error, setError] = useState("");
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
+  const [selectedJob, setSelectedJob] =
+    useState<GenerationJob | null>(null);
+  const [imageErrors, setImageErrors] = useState<string[]>([]);
 
   const limit = 10;
 
@@ -58,6 +69,12 @@ export default function HistoryPage() {
     completed: "bg-green-500/10 text-green-400",
     failed: "bg-red-500/10 text-red-400",
   };
+
+  const getModelUrl = (jobId: string) =>
+    `${API_URL}/api/prompt/download/${jobId}`;
+
+  const getImageUrl = (jobId: string) =>
+    `${API_URL}/api/prompt/image/${jobId}`;
 
   return (
     <main className="min-h-screen bg-[#090d18] px-6 py-10 text-white md:px-12">
@@ -99,7 +116,6 @@ export default function HistoryPage() {
 
         {/* Statistics */}
         <div className="mb-6 grid gap-4 md:grid-cols-3">
-
           <div className="rounded-2xl border border-white/10 bg-[#111827] p-5">
             <p className="text-sm text-gray-400">Jobs on this page</p>
             <p className="mt-2 text-3xl font-bold">{jobs.length}</p>
@@ -118,12 +134,44 @@ export default function HistoryPage() {
               {jobs.filter((job) => job.status === "failed").length}
             </p>
           </div>
-
         </div>
+
+        {/* Selected 3D Model */}
+        {selectedJob && (
+          <div className="mb-8 rounded-2xl border border-violet-500/30 bg-[#111827] p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold">
+                  3D Model Preview
+                </h2>
+                <p className="mt-1 text-xs text-gray-400">
+                  Job ID: {selectedJob.job_id}
+                </p>
+              </div>
+
+              <button
+                onClick={() => setSelectedJob(null)}
+                className="rounded-lg border border-white/10 px-4 py-2 text-sm hover:bg-white/5"
+              >
+                Close Viewer
+              </button>
+            </div>
+
+            <ModelViewer
+              modelUrl={getModelUrl(selectedJob.job_id)}
+            />
+
+            <a
+              href={getModelUrl(selectedJob.job_id)}
+              className="mt-4 inline-block rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold hover:bg-violet-500"
+            >
+              Download GLB
+            </a>
+          </div>
+        )}
 
         {/* History Table */}
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111827]">
-
           <div className="border-b border-white/10 p-5">
             <h2 className="font-semibold">Previous Generations</h2>
           </div>
@@ -147,7 +195,6 @@ export default function HistoryPage() {
               <p className="text-gray-300">
                 No generation history found.
               </p>
-
               <p className="mt-2 text-sm text-gray-500">
                 Your generation requests will appear here.
               </p>
@@ -155,11 +202,10 @@ export default function HistoryPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-
                 <thead className="bg-white/[0.03] text-gray-400">
                   <tr>
                     <th className="p-4">Prompt</th>
-                    <th className="p-4">Generation Type</th>
+                    <th className="p-4">Type / Image</th>
                     <th className="p-4">Job ID</th>
                     <th className="p-4">Status</th>
                     <th className="p-4">Asset</th>
@@ -172,7 +218,6 @@ export default function HistoryPage() {
                       key={job.job_id}
                       className="border-t border-white/5 hover:bg-white/[0.02]"
                     >
-
                       <td className="max-w-xs p-4 text-gray-200">
                         {job.prompt}
                       </td>
@@ -189,6 +234,23 @@ export default function HistoryPage() {
                             ? "Image-to-3D"
                             : "Text-to-3D"}
                         </span>
+
+                        {job.generation_type === "image" &&
+                          job.image_path &&
+                          !imageErrors.includes(job.job_id) && (
+                            <img
+                              src={getImageUrl(job.job_id)}
+                              alt="Uploaded source image"
+                              onError={() =>
+                                setImageErrors((previous) =>
+                                  previous.includes(job.job_id)
+                                    ? previous
+                                    : [...previous, job.job_id]
+                                )
+                              }
+                              className="mt-3 h-20 w-24 rounded-lg border border-white/10 object-cover"
+                            />
+                          )}
                       </td>
 
                       <td className="p-4 font-mono text-xs text-gray-500">
@@ -197,22 +259,31 @@ export default function HistoryPage() {
 
                       <td className="p-4">
                         <span
-                          className={`rounded-full px-3 py-1 text-xs font-medium ${
-                            statusStyle[job.status]
-                          }`}
+                          className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle[job.status]}`}
                         >
                           {job.status}
                         </span>
                       </td>
 
-                      <td className="p-4 text-xs text-gray-400">
-                        {job.asset_path ? "Generated" : "Not available"}
+                      <td className="p-4">
+                        {job.status === "completed" && job.asset_path ? (
+                          <button
+                            onClick={() => setSelectedJob(job)}
+                            className="rounded-lg bg-violet-600 px-3 py-2 text-xs font-semibold hover:bg-violet-500"
+                          >
+                            View 3D Model
+                          </button>
+                        ) : (
+                          <span className="text-xs text-gray-500">
+                            {job.status === "failed"
+                              ? "Generation failed"
+                              : "Not available"}
+                          </span>
+                        )}
                       </td>
-
                     </tr>
                   ))}
                 </tbody>
-
               </table>
             </div>
           )}
@@ -220,7 +291,6 @@ export default function HistoryPage() {
 
         {/* Pagination */}
         <div className="mt-6 flex items-center justify-between">
-
           <button
             disabled={offset === 0 || loading}
             onClick={() =>
@@ -242,9 +312,7 @@ export default function HistoryPage() {
           >
             Next
           </button>
-
         </div>
-
       </div>
     </main>
   );

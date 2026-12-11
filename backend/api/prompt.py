@@ -16,7 +16,8 @@ from backend.schemas.job import GenerationJob, JobStatusUpdate
 from backend.services.job_service import (
     create_job,
     get_job,
-    update_job_status
+    update_job_status,
+    list_jobs
 )
 from backend.services.generation_service import (
     run_generation,
@@ -35,6 +36,7 @@ UPLOAD_DIR = (
 )
 
 
+# Generate 3D model from text
 @router.post("/generate", response_model=GenerationJob)
 def generate_asset(
     request: PromptRequest,
@@ -50,6 +52,7 @@ def generate_asset(
     return job
 
 
+# Generate 3D model from uploaded image
 @router.post("/generate/image", response_model=GenerationJob)
 async def generate_asset_from_image(
     background_tasks: BackgroundTasks,
@@ -84,7 +87,10 @@ async def generate_asset_from_image(
             detail="Only valid PNG and JPEG images are supported."
         )
 
-    if file.content_type not in (content_type, "application/octet-stream"):
+    if file.content_type not in (
+        content_type,
+        "application/octet-stream"
+    ):
         raise HTTPException(
             status_code=400,
             detail="Image content type does not match the uploaded file."
@@ -117,6 +123,25 @@ async def generate_asset_from_image(
     return job
 
 
+# Get generation history
+@router.get("/history", response_model=list[GenerationJob])
+def get_generation_history(
+    limit: int = 10,
+    offset: int = 0
+):
+    if limit < 1 or limit > 100 or offset < 0:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid pagination parameters"
+        )
+
+    return list_jobs(
+        limit=limit,
+        offset=offset
+    )
+
+
+# Get generation status
 @router.get("/status/{job_id}", response_model=GenerationJob)
 def get_generation_status(job_id: str):
     job = get_job(job_id)
@@ -130,6 +155,7 @@ def get_generation_status(job_id: str):
     return job
 
 
+# Update generation status
 @router.patch("/status/{job_id}", response_model=GenerationJob)
 def update_generation_status(
     job_id: str,
@@ -149,6 +175,50 @@ def update_generation_status(
     return job
 
 
+# Preview uploaded image
+@router.get("/image/{job_id}")
+def get_uploaded_image(job_id: str):
+
+    job = get_job(job_id)
+
+    if not job:
+        raise HTTPException(
+            status_code=404,
+            detail="Generation job not found"
+        )
+
+    if job.generation_type != "image" or not job.image_path:
+        raise HTTPException(
+            status_code=404,
+            detail="Uploaded image not found"
+        )
+
+    upload_dir = UPLOAD_DIR.resolve()
+    image_path = Path(job.image_path).resolve()
+
+    if (
+        image_path.suffix.lower() not in (".png", ".jpg")
+        or not image_path.is_relative_to(upload_dir)
+        or not image_path.is_file()
+    ):
+        raise HTTPException(
+            status_code=404,
+            detail="Valid uploaded image not found"
+        )
+
+    media_type = (
+        "image/png"
+        if image_path.suffix.lower() == ".png"
+        else "image/jpeg"
+    )
+
+    return FileResponse(
+        path=image_path,
+        media_type=media_type
+    )
+
+
+# Download generated GLB asset
 @router.get("/download/{job_id}")
 def download_generated_asset(job_id: str):
 

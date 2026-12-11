@@ -83,6 +83,10 @@ export async function getGenerationStatus(
   return response.json();
 }
 
+export function getUploadedImageUrl(jobId: string): string {
+  return `${API_BASE_URL}/api/prompt/image/${jobId}`;
+}
+
 export function getModelDownloadUrl(jobId: string): string {
   return `${API_BASE_URL}/api/prompt/download/${jobId}`;
 }
