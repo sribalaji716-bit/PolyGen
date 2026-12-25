@@ -10,3 +10,6 @@ artifacts/
 # Local test assets and backups
 assets/
 *.backup
+# Generated 3D assets and uploaded images
+backend/storage/generated/
+backend/storage/uploads/

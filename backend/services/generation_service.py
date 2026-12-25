@@ -9,6 +9,7 @@ from backend.services.job_service import (
     get_job,
     update_job_status
 )
+from backend.services.mesh_optimization_service import optimize_glb
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +53,19 @@ def run_generation(job_id: str, generator=None):
 
         asset_path = generator.generate(job.prompt, OUTPUT_DIR)
 
+        original_asset_path = Path(asset_path)
+        optimized_asset_path = optimize_glb(original_asset_path)
+
+        final_asset_path = (
+            optimized_asset_path
+            if optimized_asset_path is not None
+            else original_asset_path
+        )
+
         update_job_status(
             job_id,
             JobStatus.completed,
-            Path(asset_path).as_posix()
+            final_asset_path.as_posix()
         )
 
         logger.info("Text generation completed: %s", job_id)
@@ -97,10 +107,19 @@ def run_image_generation(job_id: str, generator=None):
             OUTPUT_DIR
         )
 
+        original_asset_path = Path(asset_path)
+        optimized_asset_path = optimize_glb(original_asset_path)
+
+        final_asset_path = (
+            optimized_asset_path
+            if optimized_asset_path is not None
+            else original_asset_path
+        )
+
         update_job_status(
             job_id,
             JobStatus.completed,
-            Path(asset_path).as_posix()
+            final_asset_path.as_posix()
         )
 
         logger.info("Image generation completed: %s", job_id)
